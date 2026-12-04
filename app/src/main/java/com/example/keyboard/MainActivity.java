@@ -1,158 +1,204 @@
 package com.example.keyboard;
 
 import android.app.Activity;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.view.WindowManager;
-import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
 
-    // Палитра в стиле Claude
-    static final int BG = 0xFFF5F4ED;
-    static final int CARD = 0xFFFFFFFF;
-    static final int BORDER = 0xFFE3DFD2;
-    static final int TEXT_C = 0xFF3D3929;
-    static final int MUTED = 0xFF83827D;
-    static final int ACCENT = 0xFFD97757;
+    // Название приложения (меняется только здесь)
+    static final String APP_NAME = "Expressive Keyboard";
+
+    // Палитра
+    static final int BG = 0xFF101012;
+    static final int ITEM_BG = 0xFF1E1F23;
+    static final int HERO_BG = 0xFFB8C5F0;
+    static final int HERO_BLOB = 0xFFA9B8E8;
+    static final int NAVY = 0xFF1B2650;
+    static final int WHITE = 0xFFEDEDF2;
+    static final int SUB = 0xFFC4C6D2;
+    static final int SECTION = 0xFFBBC3F4;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
         Window w = getWindow();
-        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-                | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
         w.setStatusBarColor(BG);
         w.setNavigationBarColor(BG);
-        if (Build.VERSION.SDK_INT >= 23) {
-            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-        }
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
-        root.setPadding(dp(14), dp(6), dp(14), dp(14));
-        root.setFocusableInTouchMode(true);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(BG);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
 
-        root.addView(buildTopBar());
-        root.addView(buildCenter());
-        root.addView(buildInputCard());
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(18), dp(28), dp(18), dp(36));
 
-        setContentView(root);
-        root.requestFocus();
+        content.addView(buildTitle());
+        content.addView(buildHero());
+        content.addView(sectionLabel("Оформление"));
+
+        content.addView(listItem("Цвета и тема", "Material You, акцент, палитра, контраст",
+                0xFF3B4A80, "\u270E", 0xFFDCE4FF, 0));
+        content.addView(listItem("Шрифты", "Гарнитура и жирность",
+                0xFF3F4254, "Aa", 0xFFD8DAE8, 1));
+        content.addView(listItem("Иконки", "Форма, цвет, размер, подписи",
+                0xFF6B5416, "\u2605", 0xFFFFE7A0, 1));
+        content.addView(listItem("Анимации", "Плавность и эффекты",
+                0xFF34457A, "\u25B6", 0xFFDCE4FF, 2));
+
+        scroll.addView(content);
+        setContentView(scroll);
     }
 
-    // ---------- Верхняя панель ----------
-    private LinearLayout buildTopBar() {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+    // ---------- Заголовок + beta ----------
+    private LinearLayout buildTitle() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(6), 0, 0, dp(20));
 
-        bar.addView(roundButton("\u2630", 44, 20, 0, MUTED, 0));
+        TextView title = text("Настройки", 34, WHITE, true);
+        row.addView(title);
 
-        TextView title = label("Claude", 20, TEXT_C);
-        title.setTypeface(Typeface.SERIF);
-        title.setGravity(Gravity.CENTER);
-        title.setLayoutParams(new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        bar.addView(title);
-
-        bar.addView(roundButton("\u270E", 44, 20, 0, MUTED, 0));
-        return bar;
-    }
-
-    // ---------- Центр: логотип, приветствие, панельки ----------
-    private LinearLayout buildCenter() {
-        LinearLayout center = new LinearLayout(this);
-        center.setOrientation(LinearLayout.VERTICAL);
-        center.setGravity(Gravity.CENTER);
-        center.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        TextView logo = label("\u273B", 56, ACCENT);
-        logo.setGravity(Gravity.CENTER);
-        center.addView(logo);
-
-        TextView hello = label("Добрый вечер", 32, TEXT_C);
-        hello.setTypeface(Typeface.SERIF);
-        hello.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(
+        TextView beta = text("beta", 14, 0xFFFFE7A0, true);
+        beta.setGravity(Gravity.CENTER);
+        beta.setPadding(dp(16), dp(9), dp(16), dp(9));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF5E4C14);
+        bg.setCornerRadius(dp(30));
+        beta.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hp.topMargin = dp(8);
-        hello.setLayoutParams(hp);
-        center.addView(hello);
+        lp.leftMargin = dp(16);
+        beta.setLayoutParams(lp);
+        row.addView(beta);
 
-        LinearLayout row1 = chipRow();
-        row1.addView(chip("\u270E  Писать"));
-        row1.addView(chip("\u2689  Учиться"));
-        row1.addView(chip("</>  Код"));
-        LinearLayout.LayoutParams r1p = (LinearLayout.LayoutParams) row1.getLayoutParams();
-        r1p.topMargin = dp(32);
-        center.addView(row1);
-
-        LinearLayout row2 = chipRow();
-        row2.addView(chip("\u2615  Жизнь"));
-        row2.addView(chip("\u2726  Выбор Claude"));
-        center.addView(row2);
-
-        return center;
+        return row;
     }
 
-    // ---------- Нижняя карточка ввода ----------
-    private LinearLayout buildInputCard() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(shape(CARD, 28, BORDER));
-        card.setElevation(dp(2));
-        card.setPadding(dp(18), dp(12), dp(12), dp(12));
+    // ---------- Большая карточка ----------
+    private LinearLayout buildHero() {
+        HeroCard card = new HeroCard(this, HERO_BG, HERO_BLOB, dp(36));
+        card.setPadding(dp(24), dp(26), dp(24), dp(26));
         card.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        EditText input = new EditText(this);
-        input.setHint("Чем могу помочь?");
-        input.setHintTextColor(MUTED);
-        input.setTextColor(TEXT_C);
-        input.setTextSize(17);
-        input.setBackground(null);
-        input.setMinHeight(dp(56));
-        input.setPadding(0, dp(8), dp(6), dp(8));
-        input.setGravity(Gravity.TOP | Gravity.START);
-        card.addView(input);
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
 
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(Gravity.CENTER_VERTICAL);
-        actions.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        CookieView icon = new CookieView(this, 0xFFA3B1E2, "\u2328", NAVY, dp(30));
+        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(76), dp(76)));
+        top.addView(icon);
 
-        actions.addView(roundButton("+", 40, 22, 0, TEXT_C, BORDER));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tp.leftMargin = dp(20);
+        texts.setLayoutParams(tp);
 
-        View space = new View(this);
-        space.setLayoutParams(new LinearLayout.LayoutParams(0, dp(1), 1f));
-        actions.addView(space);
-
-        TextView model = label("Sonnet  \u25BE", 14, MUTED);
-        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(
+        texts.addView(text(APP_NAME, 22, NAVY, true));
+        TextView sub = text("Сейчас не основная", 16, 0xFF3A4670, false);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        mp.rightMargin = dp(10);
-        model.setLayoutParams(mp);
-        actions.addView(model);
+        sp.topMargin = dp(2);
+        sub.setLayoutParams(sp);
+        texts.addView(sub);
 
-        actions.addView(roundButton("\u2191", 40, 20, ACCENT, 0xFFFFFFFF, 0));
+        top.addView(texts);
+        card.addView(top);
 
-        card.addView(actions);
+        TextView button = text("Сделать основным", 17, 0xFFDDE4FF, true);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(30), dp(17), dp(30), dp(17));
+        GradientDrawable bb = new GradientDrawable();
+        bb.setColor(0xFF1E2B5B);
+        bb.setCornerRadius(dp(40));
+        button.setBackground(bb);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bp.topMargin = dp(22);
+        button.setLayoutParams(bp);
+        card.addView(button);
+
         return card;
+    }
+
+    // ---------- Подпись раздела ----------
+    private TextView sectionLabel(String s) {
+        TextView t = text(s, 15, SECTION, true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(14), dp(32), 0, dp(12));
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    // ---------- Пункт списка ----------
+    // position: 0 = первый, 1 = средний, 2 = последний
+    private LinearLayout listItem(String title, String subtitle, int cookieColor,
+                                  String glyph, int glyphColor, int position) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(18), dp(18), dp(20), dp(18));
+
+        float big = dp(28);
+        float small = dp(8);
+        float topR = (position == 0) ? big : small;
+        float botR = (position == 2) ? big : small;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(ITEM_BG);
+        bg.setCornerRadii(new float[]{topR, topR, topR, topR, botR, botR, botR, botR});
+        row.setBackground(bg);
+
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rp.topMargin = dp(3);
+        row.setLayoutParams(rp);
+
+        CookieView icon = new CookieView(this, cookieColor, glyph, glyphColor, dp(22));
+        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(60), dp(60)));
+        row.addView(icon);
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tp.leftMargin = dp(20);
+        texts.setLayoutParams(tp);
+
+        texts.addView(text(title, 19, WHITE, true));
+        TextView sub = text(subtitle, 15, SUB, false);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sp.topMargin = dp(3);
+        sub.setLayoutParams(sp);
+        texts.addView(sub);
+        row.addView(texts);
+
+        TextView arrow = text("\u203A", 32, WHITE, false);
+        arrow.setPadding(dp(10), 0, 0, 0);
+        row.addView(arrow);
+
+        return row;
     }
 
     // ---------- Помощники ----------
@@ -160,61 +206,92 @@ public class MainActivity extends Activity {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    private GradientDrawable shape(int fill, int radiusDp, int strokeColor) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(fill);
-        g.setCornerRadius(dp(radiusDp));
-        if (strokeColor != 0) {
-            g.setStroke(dp(1), strokeColor);
-        }
-        return g;
-    }
-
-    private GradientDrawable circle(int fill, int strokeColor) {
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL);
-        g.setColor(fill);
-        if (strokeColor != 0) {
-            g.setStroke(dp(1), strokeColor);
-        }
-        return g;
-    }
-
-    private TextView label(String text, int sp, int color) {
+    private TextView text(String s, int sp, int color, boolean bold) {
         TextView t = new TextView(this);
-        t.setText(text);
+        t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
+        if (bold) {
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+        }
         return t;
     }
 
-    // fill = 0 -> без заливки, stroke = 0 -> без рамки
-    private TextView roundButton(String text, int sizeDp, int sp, int fill, int fg, int stroke) {
-        TextView t = label(text, sp, fg);
-        t.setGravity(Gravity.CENTER);
-        t.setBackground(circle(fill, stroke));
-        t.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
-        return t;
+    // ---------- Карточка с декоративным кругом на фоне ----------
+    static class HeroCard extends LinearLayout {
+        private final Paint blob = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path clip = new Path();
+        private final float radius;
+
+        HeroCard(Context c, int bgColor, int blobColor, int radiusPx) {
+            super(c);
+            this.radius = radiusPx;
+            setOrientation(VERTICAL);
+            setWillNotDraw(false);
+            blob.setColor(blobColor);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(bgColor);
+            g.setCornerRadius(radiusPx);
+            setBackground(g);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            clip.reset();
+            clip.addRoundRect(new RectF(0, 0, getWidth(), getHeight()),
+                    radius, radius, Path.Direction.CW);
+            canvas.save();
+            canvas.clipPath(clip);
+            canvas.drawCircle(getWidth() * 0.9f, getHeight() * 0.25f,
+                    getHeight() * 0.48f, blob);
+            canvas.restore();
+        }
     }
 
-    private LinearLayout chipRow() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER);
-        row.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return row;
-    }
+    // ---------- Иконка-«печенька» (волнистый кружок) ----------
+    static class CookieView extends View {
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final String glyph;
 
-    private TextView chip(String text) {
-        TextView t = label(text, 14, TEXT_C);
-        t.setGravity(Gravity.CENTER);
-        t.setBackground(shape(0x00000000, 20, BORDER));
-        t.setPadding(dp(14), dp(9), dp(14), dp(9));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(dp(4), dp(5), dp(4), dp(5));
-        t.setLayoutParams(lp);
-        return t;
+        CookieView(Context c, int color, String glyph, int glyphColor, int glyphPx) {
+            super(c);
+            this.glyph = glyph;
+            fill.setColor(color);
+            fill.setStyle(Paint.Style.FILL);
+            txt.setColor(glyphColor);
+            txt.setTextSize(glyphPx);
+            txt.setTextAlign(Paint.Align.CENTER);
+            txt.setTypeface(Typeface.DEFAULT_BOLD);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            float base = Math.min(cx, cy) * 0.93f;
+
+            path.reset();
+            int steps = 120;
+            for (int i = 0; i <= steps; i++) {
+                double a = 2 * Math.PI * i / steps;
+                float r = (float) (base * (1 + 0.05 * Math.cos(9 * a)));
+                float x = cx + r * (float) Math.cos(a);
+                float y = cy + r * (float) Math.sin(a);
+                if (i == 0) {
+                    path.moveTo(x, y);
+                } else {
+                    path.lineTo(x, y);
+                }
+            }
+            path.close();
+            canvas.drawPath(path, fill);
+
+            Paint.FontMetrics fm = txt.getFontMetrics();
+            float ty = cy - (fm.ascent + fm.descent) / 2f;
+            canvas.drawText(glyph, cx, ty, txt);
+        }
     }
 }
