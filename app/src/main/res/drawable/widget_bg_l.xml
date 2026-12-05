@@ -1,39 +1,83 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Основа: фиолетово-чёрный градиент -->
+    <!-- 1. Основа: полупрозрачный фиолетово-чёрный градиент -->
     <item>
         <shape android:shape="rectangle">
             <gradient
                 android:angle="315"
-                android:endColor="#FF0E0818"
-                android:startColor="#FF4A2A8F"
+                android:endColor="#F20A0614"
+                android:startColor="#D95B33B8"
                 android:type="linear" />
             <corners android:radius="48dp" />
         </shape>
     </item>
 
-    <!-- Блик сверху (стекло) -->
+    <!-- 2. Мягкое свечение в левом верхнем углу -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.12"
+                android:centerY="0.05"
+                android:endColor="#00C4A3FF"
+                android:gradientRadius="90%"
+                android:startColor="#55C4A3FF"
+                android:type="radial" />
+            <corners android:radius="48dp" />
+        </shape>
+    </item>
+
+    <!-- 3. Стеклянный блик сверху -->
     <item>
         <shape android:shape="rectangle">
             <gradient
                 android:angle="270"
-                android:centerColor="#00FFFFFF"
+                android:centerColor="#12FFFFFF"
+                android:centerY="0.5"
                 android:endColor="#00FFFFFF"
-                android:startColor="#40FFFFFF"
+                android:startColor="#59FFFFFF"
                 android:type="linear" />
             <corners android:radius="48dp" />
         </shape>
     </item>
 
-    <!-- Светлая кромка -->
+    <!-- 4. Лёгкий отсвет снизу -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="90"
+                android:centerColor="#00000000"
+                android:centerY="0.3"
+                android:endColor="#00000000"
+                android:startColor="#26A98BFF"
+                android:type="linear" />
+            <corners android:radius="48dp" />
+        </shape>
+    </item>
+
+    <!-- 5. Внешняя светлая кромка -->
     <item>
         <shape android:shape="rectangle">
             <solid android:color="#00000000" />
             <stroke
                 android:width="1dp"
-                android:color="#55FFFFFF" />
+                android:color="#77FFFFFF" />
             <corners android:radius="48dp" />
+        </shape>
+    </item>
+
+    <!-- 6. Внутренняя тонкая кромка (двойной край стекла) -->
+    <item
+        android:bottom="1dp"
+        android:left="1dp"
+        android:right="1dp"
+        android:top="1dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#00000000" />
+            <stroke
+                android:width="1dp"
+                android:color="#22FFFFFF" />
+            <corners android:radius="47dp" />
         </shape>
     </item>
 
