@@ -2,14 +2,18 @@ package com.example.keyboard;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -20,7 +24,7 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
 
     // Название приложения (меняется только здесь)
-    static final String APP_NAME = "Expressive Keyboard";
+    static final String APP_NAME = "Sign Launcher";
 
     // Палитра
     static final int BG = 0xFF101012;
@@ -44,10 +48,12 @@ public class MainActivity extends Activity {
         scroll.setBackgroundColor(BG);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(18), dp(28), dp(18), dp(36));
+        content.setPadding(dp(18), dp(28), dp(18), dp(20));
 
         content.addView(buildTitle());
         content.addView(buildHero());
@@ -63,7 +69,101 @@ public class MainActivity extends Activity {
                 0xFF34457A, "\u25B6", 0xFFDCE4FF, 2));
 
         scroll.addView(content);
-        setContentView(scroll);
+
+        // Корень: прокручиваемое содержимое + нижняя панель
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.addView(scroll);
+        root.addView(buildTimePanel());
+
+        setContentView(root);
+    }
+
+    // ---------- Нижняя панель «Время» (liquid glass) ----------
+    private LinearLayout buildTimePanel() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.HORIZONTAL);
+        panel.setGravity(Gravity.CENTER_VERTICAL);
+        panel.setPadding(dp(18), dp(16), dp(22), dp(16));
+
+        float r = dp(34);
+
+        // Основа: фиолетово-чёрный градиент
+        GradientDrawable base = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF4A2A8F, 0xFF0E0818});
+        base.setCornerRadius(r);
+
+        // Блик сверху (эффект стекла)
+        GradientDrawable shine = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x40FFFFFF, 0x00FFFFFF, 0x00FFFFFF});
+        shine.setCornerRadius(r);
+
+        // Светлая кромка
+        GradientDrawable edge = new GradientDrawable();
+        edge.setColor(0x00000000);
+        edge.setCornerRadius(r);
+        edge.setStroke(dp(1), 0x55FFFFFF);
+
+        panel.setBackground(new LayerDrawable(new Drawable[]{base, shine, edge}));
+
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pp.setMargins(dp(14), dp(6), dp(14), dp(14));
+        panel.setLayoutParams(pp);
+
+        // Иконка в стеклянном круге
+        TextView icon = text("\u25F7", 24, 0xFFFFFFFF, false);
+        icon.setGravity(Gravity.CENTER);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(0x33FFFFFF);
+        circle.setStroke(dp(1), 0x44FFFFFF);
+        icon.setBackground(circle);
+        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
+        panel.addView(icon);
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tp.leftMargin = dp(16);
+        texts.setLayoutParams(tp);
+        texts.addView(text("Время", 19, 0xFFFFFFFF, true));
+        TextView sub = text("Виджет для рабочего стола", 14, 0xFFC9B8FF, false);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sp.topMargin = dp(2);
+        sub.setLayoutParams(sp);
+        texts.addView(sub);
+        panel.addView(texts);
+
+        panel.addView(text("\u203A", 32, 0xFFFFFFFF, false));
+
+        // Реальное нажатие: открывает настройки времени
+        panel.setClickable(true);
+        panel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, TimeSettingsActivity.class));
+            }
+        });
+
+        // Лёгкая анимация нажатия
+        panel.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                int a = e.getAction();
+                if (a == MotionEvent.ACTION_DOWN) {
+                    v.animate().scaleX(0.97f).scaleY(0.97f).setDuration(90).start();
+                } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                }
+                return false;
+            }
+        });
+
+        return panel;
     }
 
     // ---------- Заголовок + beta ----------
@@ -103,7 +203,7 @@ public class MainActivity extends Activity {
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
 
-        CookieView icon = new CookieView(this, 0xFFA3B1E2, "\u2328", NAVY, dp(30));
+        CookieView icon = new CookieView(this, 0xFFA3B1E2, "\u2302", NAVY, dp(32));
         icon.setLayoutParams(new LinearLayout.LayoutParams(dp(76), dp(76)));
         top.addView(icon);
 
@@ -114,8 +214,8 @@ public class MainActivity extends Activity {
         tp.leftMargin = dp(20);
         texts.setLayoutParams(tp);
 
-        texts.addView(text(APP_NAME, 22, NAVY, true));
-        TextView sub = text("Сейчас не основная", 16, 0xFF3A4670, false);
+        texts.addView(text(APP_NAME, 24, NAVY, true));
+        TextView sub = text("Сейчас не основной", 16, 0xFF3A4670, false);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sp.topMargin = dp(2);
