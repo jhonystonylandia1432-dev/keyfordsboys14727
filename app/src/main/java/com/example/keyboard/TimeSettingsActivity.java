@@ -10,11 +10,9 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
 import android.widget.CompoundButton;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -29,6 +27,7 @@ public class TimeSettingsActivity extends Activity {
     static final int VIOLET = 0xFF7B5CF0;
 
     private LinearLayout content;
+    private boolean glass;
 
     interface Picker {
         void pick(int index);
@@ -38,12 +37,13 @@ public class TimeSettingsActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        Window w = getWindow();
-        w.setStatusBarColor(BG);
-        w.setNavigationBarColor(BG);
+        glass = GlassKit.isOn(this);
+        GlassKit.applyWindow(this, BG);
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
+        GlassKit.GlassScrollView scroll = new GlassKit.GlassScrollView(this);
+        if (!glass) {
+            scroll.setBackgroundColor(BG);
+        }
         scroll.setVerticalScrollBarEnabled(false);
 
         content = new LinearLayout(this);
@@ -84,12 +84,7 @@ public class TimeSettingsActivity extends Activity {
 
         // Что показывать
         content.addView(section("Показывать"));
-        content.addView(toggle("Секунды", WidgetPrefs.SECONDS,
-                WidgetPrefs.getBool(this, WidgetPrefs.SECONDS, false), 0));
-        content.addView(toggle("День недели", WidgetPrefs.WEEKDAY,
-                WidgetPrefs.getBool(this, WidgetPrefs.WEEKDAY, true), 1));
-        content.addView(toggle("Дата", WidgetPrefs.DATE,
-                WidgetPrefs.getBool(this, WidgetPrefs.DATE, true), 2));
+        content.addView(toggleGroup());
 
         // Цвет текста
         content.addView(section("Цвет текста"));
@@ -175,25 +170,53 @@ public class TimeSettingsActivity extends Activity {
         return t;
     }
 
-    // Переключатель в карточке. position: 0 = первый, 1 = средний, 2 = последний
+    // Три переключателя: в стеклянном стиле одна панель, в обычном — карточки
+    private LinearLayout toggleGroup() {
+        String[] titles = {"Секунды", "День недели", "Дата"};
+        String[] keys = {WidgetPrefs.SECONDS, WidgetPrefs.WEEKDAY, WidgetPrefs.DATE};
+        boolean[] defaults = {false, true, true};
+
+        LinearLayout group;
+        if (glass) {
+            group = new GlassKit.GlassPanel(this, dp(28));
+        } else {
+            group = new LinearLayout(this);
+            group.setOrientation(LinearLayout.VERTICAL);
+        }
+        group.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        for (int i = 0; i < titles.length; i++) {
+            boolean value = WidgetPrefs.getBool(this, keys[i], defaults[i]);
+            group.addView(toggle(titles[i], keys[i], value, i));
+            if (glass && i < titles.length - 1) {
+                group.addView(GlassKit.divider(this));
+            }
+        }
+        return group;
+    }
+
+    // position: 0 = первый, 1 = средний, 2 = последний
     private LinearLayout toggle(String title, final String key, boolean value, int position) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(22), dp(14), dp(18), dp(14));
 
-        float big = dp(28);
-        float small = dp(8);
-        float topR = (position == 0) ? big : small;
-        float botR = (position == 2) ? big : small;
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(ITEM_BG);
-        bg.setCornerRadii(new float[]{topR, topR, topR, topR, botR, botR, botR, botR});
-        row.setBackground(bg);
-
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rp.topMargin = dp(3);
+
+        if (!glass) {
+            float big = dp(28);
+            float small = dp(8);
+            float topR = (position == 0) ? big : small;
+            float botR = (position == 2) ? big : small;
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(ITEM_BG);
+            bg.setCornerRadii(new float[]{topR, topR, topR, topR, botR, botR, botR, botR});
+            row.setBackground(bg);
+            rp.topMargin = dp(3);
+        }
         row.setLayoutParams(rp);
 
         TextView t = text(title, 18, WHITE, true);
@@ -217,12 +240,18 @@ public class TimeSettingsActivity extends Activity {
 
     // Выбор из нескольких вариантов
     private LinearLayout segmented(String[] labels, int selected, final Picker picker) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.HORIZONTAL);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF26272D);
-        bg.setCornerRadius(dp(28));
-        box.setBackground(bg);
+        LinearLayout box;
+        if (glass) {
+            box = new GlassKit.GlassPanel(this, dp(28));
+            box.setOrientation(LinearLayout.HORIZONTAL);
+        } else {
+            box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.HORIZONTAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xFF26272D);
+            bg.setCornerRadius(dp(28));
+            box.setBackground(bg);
+        }
         box.setPadding(dp(4), dp(4), dp(4), dp(4));
         box.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -237,8 +266,11 @@ public class TimeSettingsActivity extends Activity {
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             if (on) {
                 GradientDrawable sel = new GradientDrawable();
-                sel.setColor(VIOLET);
+                sel.setColor(glass ? 0xCC7B5CF0 : VIOLET);
                 sel.setCornerRadius(dp(24));
+                if (glass) {
+                    sel.setStroke(dp(1), 0x66FFFFFF);
+                }
                 t.setBackground(sel);
             }
             t.setOnClickListener(new View.OnClickListener() {
@@ -290,8 +322,11 @@ public class TimeSettingsActivity extends Activity {
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(20), dp(18), dp(20), dp(18));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(VIOLET);
+        bg.setColor(glass ? 0xCC7B5CF0 : VIOLET);
         bg.setCornerRadius(dp(40));
+        if (glass) {
+            bg.setStroke(dp(1), 0x77FFFFFF);
+        }
         b.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
