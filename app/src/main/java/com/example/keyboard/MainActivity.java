@@ -14,9 +14,9 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
+import android.widget.CompoundButton;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
@@ -34,16 +34,20 @@ public class MainActivity extends Activity {
     static final int SUB = 0xFFC4C6D2;
     static final int SECTION = 0xFFBBC3F4;
 
+    private boolean glass;
+    private Switch glassSwitch;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        Window w = getWindow();
-        w.setStatusBarColor(BG);
-        w.setNavigationBarColor(BG);
+        glass = GlassKit.isOn(this);
+        GlassKit.applyWindow(this, BG);
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
+        GlassKit.GlassScrollView scroll = new GlassKit.GlassScrollView(this);
+        if (!glass) {
+            scroll.setBackgroundColor(BG);
+        }
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
 
@@ -54,43 +58,114 @@ public class MainActivity extends Activity {
         content.addView(buildTitle());
         content.addView(buildHero());
         content.addView(sectionLabel("Оформление"));
-
-        content.addView(listItem("Цвета и тема", "Material You, акцент, палитра, контраст",
-                0xFF3B4A80, "\u270E", 0xFFDCE4FF, 0));
-        content.addView(listItem("Шрифты", "Гарнитура и жирность",
-                0xFF3F4254, "Aa", 0xFFD8DAE8, 1));
-        content.addView(listItem("Иконки", "Форма, цвет, размер, подписи",
-                0xFF6B5416, "\u2605", 0xFFFFE7A0, 1));
-        content.addView(listItem("Анимации", "Плавность и эффекты",
-                0xFF34457A, "\u25B6", 0xFFDCE4FF, 1));
-
-        // Пункт «Время» — такой же, как остальные, но реально нажимается
-        LinearLayout timeItem = listItem("Время", "Виджет, формат, цвет, стекло",
-                0xFF5B3FB0, "\u25F7", 0xFFE4D8FF, 2);
-        makeClickable(timeItem);
-        content.addView(timeItem);
+        content.addView(buildList());
 
         scroll.addView(content);
         setContentView(scroll);
     }
 
-    // Нажатие на пункт: открывает настройки времени + лёгкая анимация
-    private void makeClickable(View item) {
-        item.setClickable(true);
-        item.setOnClickListener(new View.OnClickListener() {
+    // ---------- Список пунктов ----------
+    private View buildList() {
+        String[] titles = {"Liquid Glass", "Цвета и тема", "Шрифты", "Иконки",
+                "Анимации", "Время"};
+        String[] subs = {"Стеклянный стиль на всех вкладках",
+                "Material You, акцент, палитра, контраст",
+                "Гарнитура и жирность",
+                "Форма, цвет, размер, подписи",
+                "Плавность и эффекты",
+                "Виджет, формат, цвет, стекло"};
+        int[] cookies = {0xFF1F6F8B, 0xFF3B4A80, 0xFF3F4254, 0xFF6B5416, 0xFF34457A, 0xFF5B3FB0};
+        String[] glyphs = {"\u2726", "\u270E", "Aa", "\u2605", "\u25B6", "\u25F7"};
+        int[] glyphColors = {0xFFD6F3FF, 0xFFDCE4FF, 0xFFD8DAE8, 0xFFFFE7A0,
+                0xFFDCE4FF, 0xFFE4D8FF};
+
+        int total = titles.length;
+        LinearLayout[] rows = new LinearLayout[total];
+        for (int i = 0; i < total; i++) {
+            View trailing = null;
+            if (i == 0) {
+                trailing = buildGlassSwitch();
+            }
+            rows[i] = listItem(titles[i], subs[i], cookies[i], glyphs[i], glyphColors[i],
+                    i, total, trailing);
+        }
+
+        // Liquid Glass: нажатие на всю строку переключает стекло
+        makePressable(rows[0], new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                glassSwitch.toggle();
+            }
+        });
+
+        // Время: открывает настройки виджета
+        makePressable(rows[total - 1], new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 startActivity(new Intent(MainActivity.this, TimeSettingsActivity.class));
             }
         });
+
+        if (glass) {
+            // Все пункты в одной стеклянной панели, между ними тонкие линии
+            GlassKit.GlassPanel panel = new GlassKit.GlassPanel(this, dp(30));
+            panel.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            for (int i = 0; i < total; i++) {
+                panel.addView(rows[i]);
+                if (i < total - 1) {
+                    panel.addView(GlassKit.divider(this));
+                }
+            }
+            return panel;
+        }
+
+        // Обычный стиль: отдельные карточки
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        for (int i = 0; i < total; i++) {
+            wrap.addView(rows[i]);
+        }
+        return wrap;
+    }
+
+    private Switch buildGlassSwitch() {
+        glassSwitch = new Switch(this);
+        glassSwitch.setChecked(glass);
+        glassSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton button, boolean checked) {
+                GlassKit.setOn(MainActivity.this, checked);
+                recreate();
+            }
+        });
+        return glassSwitch;
+    }
+
+    // Нажатие: в обычном стиле строка слегка сжимается, в стеклянном подсвечивается
+    private void makePressable(View item, View.OnClickListener listener) {
+        item.setClickable(true);
+        item.setOnClickListener(listener);
         item.setOnTouchListener(new View.OnTouchListener() {
             @Override
             public boolean onTouch(View v, MotionEvent e) {
                 int a = e.getAction();
-                if (a == MotionEvent.ACTION_DOWN) {
-                    v.animate().scaleX(0.98f).scaleY(0.98f).setDuration(90).start();
-                } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                boolean down = (a == MotionEvent.ACTION_DOWN);
+                boolean up = (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL);
+                if (glass) {
+                    if (down) {
+                        v.setBackgroundColor(0x22FFFFFF);
+                    } else if (up) {
+                        v.setBackground(null);
+                    }
+                } else {
+                    if (down) {
+                        v.animate().scaleX(0.98f).scaleY(0.98f).setDuration(90).start();
+                    } else if (up) {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                    }
                 }
                 return false;
             }
@@ -125,7 +200,12 @@ public class MainActivity extends Activity {
 
     // ---------- Большая карточка ----------
     private LinearLayout buildHero() {
-        HeroCard card = new HeroCard(this, HERO_BG, HERO_BLOB, dp(36));
+        LinearLayout card;
+        if (glass) {
+            card = new GlassKit.GlassPanel(this, dp(36));
+        } else {
+            card = new HeroCard(this, HERO_BG, HERO_BLOB, dp(36));
+        }
         card.setPadding(dp(24), dp(26), dp(24), dp(26));
         card.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -145,8 +225,8 @@ public class MainActivity extends Activity {
         tp.leftMargin = dp(20);
         texts.setLayoutParams(tp);
 
-        texts.addView(text(APP_NAME, 24, NAVY, true));
-        TextView sub = text("Сейчас не основной", 16, 0xFF3A4670, false);
+        texts.addView(text(APP_NAME, 24, glass ? WHITE : NAVY, true));
+        TextView sub = text("Сейчас не основной", 16, glass ? SUB : 0xFF3A4670, false);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sp.topMargin = dp(2);
@@ -156,11 +236,16 @@ public class MainActivity extends Activity {
         top.addView(texts);
         card.addView(top);
 
-        TextView button = text("Сделать основным", 17, 0xFFDDE4FF, true);
+        TextView button = text("Сделать основным", 17, glass ? 0xFFFFFFFF : 0xFFDDE4FF, true);
         button.setGravity(Gravity.CENTER);
         button.setPadding(dp(30), dp(17), dp(30), dp(17));
         GradientDrawable bb = new GradientDrawable();
-        bb.setColor(0xFF1E2B5B);
+        if (glass) {
+            bb.setColor(0x33FFFFFF);
+            bb.setStroke(dp(1), 0x66FFFFFF);
+        } else {
+            bb.setColor(0xFF1E2B5B);
+        }
         bb.setCornerRadius(dp(40));
         button.setBackground(bb);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
@@ -183,26 +268,30 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Пункт списка ----------
-    // position: 0 = первый, 1 = средний, 2 = последний
+    // trailing: что справа (null = стрелка)
     private LinearLayout listItem(String title, String subtitle, int cookieColor,
-                                  String glyph, int glyphColor, int position) {
+                                  String glyph, int glyphColor, int index, int total,
+                                  View trailing) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(18), dp(18), dp(20), dp(18));
 
-        float big = dp(28);
-        float small = dp(8);
-        float topR = (position == 0) ? big : small;
-        float botR = (position == 2) ? big : small;
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(ITEM_BG);
-        bg.setCornerRadii(new float[]{topR, topR, topR, topR, botR, botR, botR, botR});
-        row.setBackground(bg);
-
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rp.topMargin = dp(3);
+
+        if (!glass) {
+            // Обычный стиль: тёмная карточка, скруглены только верх и низ списка
+            float big = dp(28);
+            float small = dp(8);
+            float topR = (index == 0) ? big : small;
+            float botR = (index == total - 1) ? big : small;
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(ITEM_BG);
+            bg.setCornerRadii(new float[]{topR, topR, topR, topR, botR, botR, botR, botR});
+            row.setBackground(bg);
+            rp.topMargin = dp(3);
+        }
         row.setLayoutParams(rp);
 
         CookieView icon = new CookieView(this, cookieColor, glyph, glyphColor, dp(22));
@@ -225,9 +314,13 @@ public class MainActivity extends Activity {
         texts.addView(sub);
         row.addView(texts);
 
-        TextView arrow = text("\u203A", 32, WHITE, false);
-        arrow.setPadding(dp(10), 0, 0, 0);
-        row.addView(arrow);
+        if (trailing != null) {
+            row.addView(trailing);
+        } else {
+            TextView arrow = text("\u203A", 32, WHITE, false);
+            arrow.setPadding(dp(10), 0, 0, 0);
+            row.addView(arrow);
+        }
 
         return row;
     }
@@ -248,7 +341,7 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    // ---------- Карточка с декоративным кругом на фоне ----------
+    // ---------- Карточка с декоративным кругом на фоне (обычный стиль) ----------
     static class HeroCard extends LinearLayout {
         private final Paint blob = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path clip = new Path();
