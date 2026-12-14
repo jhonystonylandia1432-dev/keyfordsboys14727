@@ -86,13 +86,7 @@ public class ExternalActivity extends Activity {
         content.addView(section("Поведение"));
 // В render() после блока «Поведение» добавьте:
 
-content.addView(section("Поиск доски"));
-content.addView(toggleCard("Показывать обводку доски",
-        ExternalPrefs.BOARD_SCAN,
-        ExternalPrefs.getBool(this, ExternalPrefs.BOARD_SCAN, false)));
 
-content.addView(section("Лог ходов"));
-content.addView(logCard());
         content.addView(toggleCard("Запускать свёрнутым", ExternalPrefs.MINI,
                 ExternalPrefs.getBool(this, ExternalPrefs.MINI, false)));
 
