@@ -5,13 +5,15 @@ import android.content.SharedPreferences;
 
 final class ExternalPrefs {
 
-    private ExternalPrefs() {
-    }
+    private ExternalPrefs() {}
 
-    static final String SIZE = "size";    // 0 = малое, 1 = среднее, 2 = большое
-    static final String ALPHA = "alpha";  // 0 = сильная прозрачность, 1 = средняя, 2 = нет
-    static final String POS = "pos";      // 0 = сверху, 1 = по центру, 2 = снизу
-    static final String MINI = "mini";    // запускать окно свёрнутым
+    static final String SIZE  = "size";     // 0 малое, 1 среднее, 2 большое
+    static final String ALPHA = "alpha";    // 0 сильная, 1 средняя, 2 нет
+    static final String POS   = "pos";      // 0 сверху, 1 центр, 2 снизу
+    static final String MINI  = "mini";
+
+    // Новое
+    static final String BOARD_SCAN = "board_scan"; // включён ли поиск доски
 
     private static SharedPreferences sp(Context c) {
         return c.getSharedPreferences("external", Context.MODE_PRIVATE);
