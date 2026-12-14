@@ -1,6 +1,7 @@
 package com.example.keyboard;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Canvas;
@@ -18,6 +19,7 @@ import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
 
@@ -34,6 +36,8 @@ public class MainActivity extends Activity {
     static final int SUB = 0xFFC4C6D2;
     static final int SECTION = 0xFFBBC3F4;
 
+    private static final int REQ_PICK = 1001;
+
     private boolean glass;
     private Switch glassSwitch;
 
@@ -44,16 +48,21 @@ public class MainActivity extends Activity {
         glass = GlassKit.isOn(this);
         GlassKit.applyWindow(this, BG);
 
-        GlassKit.GlassScrollView scroll = new GlassKit.GlassScrollView(this);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
         if (!glass) {
-            scroll.setBackgroundColor(BG);
+            root.setBackgroundColor(BG);
         }
+
+        GlassKit.GlassScrollView scroll = new GlassKit.GlassScrollView(this);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(18), dp(28), dp(18), dp(36));
+        content.setPadding(dp(18), dp(28), dp(18), dp(20));
 
         content.addView(buildTitle());
         content.addView(buildHero());
@@ -61,36 +70,41 @@ public class MainActivity extends Activity {
         content.addView(buildList());
 
         scroll.addView(content);
-        setContentView(scroll);
+        root.addView(scroll);
+        root.addView(buildExternalPanel());
+
+        setContentView(root);
     }
 
-    // ---------- Список пунктов ----------
+    // Волны на стекле: рябь от касания
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (glass) {
+            GlassKit.onTouch(getWindow().getDecorView(), ev);
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    // ---------- Список настроек оформления ----------
     private View buildList() {
-        String[] titles = {"Liquid Glass", "Цвета и тема", "Шрифты", "Иконки",
-                "Анимации", "Время"};
+        String[] titles = {"Liquid Glass", "Фон стекла"};
         String[] subs = {"Стеклянный стиль на всех вкладках",
-                "Material You, акцент, палитра, контраст",
-                "Гарнитура и жирность",
-                "Форма, цвет, размер, подписи",
-                "Плавность и эффекты",
-                "Виджет, формат, цвет, стекло"};
-        int[] cookies = {0xFF1F6F8B, 0xFF3B4A80, 0xFF3F4254, 0xFF6B5416, 0xFF34457A, 0xFF5B3FB0};
-        String[] glyphs = {"\u2726", "\u270E", "Aa", "\u2605", "\u25B6", "\u25F7"};
-        int[] glyphColors = {0xFFD6F3FF, 0xFFDCE4FF, 0xFFD8DAE8, 0xFFFFE7A0,
-                0xFFDCE4FF, 0xFFE4D8FF};
+                GlassKit.hasCustomImage(this)
+                        ? "Своя картинка · удерживайте, чтобы сбросить"
+                        : "Выбрать картинку из галереи"};
+        int[] cookies = {0xFF1F6F8B, 0xFF3B4A80};
+        String[] glyphs = {"\u2726", "\u25A3"};
+        int[] glyphColors = {0xFFD6F3FF, 0xFFDCE4FF};
 
         int total = titles.length;
         LinearLayout[] rows = new LinearLayout[total];
         for (int i = 0; i < total; i++) {
-            View trailing = null;
-            if (i == 0) {
-                trailing = buildGlassSwitch();
-            }
+            View trailing = (i == 0) ? buildGlassSwitch() : null;
             rows[i] = listItem(titles[i], subs[i], cookies[i], glyphs[i], glyphColors[i],
                     i, total, trailing);
         }
 
-        // Liquid Glass: нажатие на всю строку переключает стекло
+        // Нажатие на всю строку переключает стекло
         makePressable(rows[0], new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -98,16 +112,24 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Время: открывает настройки виджета
-        makePressable(rows[total - 1], new View.OnClickListener() {
+        // Выбор своей картинки-фона; долгое нажатие сбрасывает на стандартную
+        makePressable(rows[1], new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this, TimeSettingsActivity.class));
+                pickImage();
+            }
+        });
+        rows[1].setOnLongClickListener(new View.OnLongClickListener() {
+            @Override
+            public boolean onLongClick(View v) {
+                GlassKit.clearCustomImage(MainActivity.this);
+                Toast.makeText(MainActivity.this, "Фон сброшен", Toast.LENGTH_SHORT).show();
+                recreate();
+                return true;
             }
         });
 
         if (glass) {
-            // Все пункты в одной стеклянной панели, между ними тонкие линии
             GlassKit.GlassPanel panel = new GlassKit.GlassPanel(this, dp(30));
             panel.setLayoutParams(new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -120,7 +142,6 @@ public class MainActivity extends Activity {
             return panel;
         }
 
-        // Обычный стиль: отдельные карточки
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setLayoutParams(new LinearLayout.LayoutParams(
@@ -142,6 +163,57 @@ public class MainActivity extends Activity {
             }
         });
         return glassSwitch;
+    }
+
+    // ---------- Выбор картинки-фона (разрешения не нужны) ----------
+    private void pickImage() {
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+        intent.setType("image/*");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        try {
+            startActivityForResult(Intent.createChooser(intent, "Фон стекла"), REQ_PICK);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "Не нашлось приложения для выбора картинки",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PICK && resultCode == RESULT_OK
+                && data != null && data.getData() != null) {
+            boolean ok = GlassKit.setCustomImage(this, data.getData());
+            Toast.makeText(this, ok ? "Фон обновлён" : "Не удалось открыть картинку",
+                    Toast.LENGTH_SHORT).show();
+            recreate();
+        }
+    }
+
+    // ---------- Нижняя панель External ----------
+    private View buildExternalPanel() {
+        LinearLayout row = listItem("External", null, 0xFF5B3FB0, "\u25A3", 0xFFE4D8FF,
+                0, 1, null);
+        row.setPadding(dp(18), dp(20), dp(20), dp(20));
+        makePressable(row, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, ExternalActivity.class));
+            }
+        });
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(14), dp(6), dp(14), dp(14));
+
+        if (glass) {
+            GlassKit.GlassPanel panel = new GlassKit.GlassPanel(this, dp(34));
+            panel.setLayoutParams(lp);
+            panel.addView(row);
+            return panel;
+        }
+        row.setLayoutParams(lp);
+        return row;
     }
 
     // Нажатие: в обычном стиле строка слегка сжимается, в стеклянном подсвечивается
@@ -226,7 +298,7 @@ public class MainActivity extends Activity {
         texts.setLayoutParams(tp);
 
         texts.addView(text(APP_NAME, 24, glass ? WHITE : NAVY, true));
-        TextView sub = text("Сейчас не основной", 16, glass ? SUB : 0xFF3A4670, false);
+        TextView sub = text("Версия 0.1 · beta", 16, glass ? SUB : 0xFF3A4670, false);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sp.topMargin = dp(2);
@@ -235,24 +307,6 @@ public class MainActivity extends Activity {
 
         top.addView(texts);
         card.addView(top);
-
-        TextView button = text("Сделать основным", 17, glass ? 0xFFFFFFFF : 0xFFDDE4FF, true);
-        button.setGravity(Gravity.CENTER);
-        button.setPadding(dp(30), dp(17), dp(30), dp(17));
-        GradientDrawable bb = new GradientDrawable();
-        if (glass) {
-            bb.setColor(0x33FFFFFF);
-            bb.setStroke(dp(1), 0x66FFFFFF);
-        } else {
-            bb.setColor(0xFF1E2B5B);
-        }
-        bb.setCornerRadius(dp(40));
-        button.setBackground(bb);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bp.topMargin = dp(22);
-        button.setLayoutParams(bp);
-        card.addView(button);
 
         return card;
     }
@@ -268,7 +322,7 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Пункт списка ----------
-    // trailing: что справа (null = стрелка)
+    // subtitle == null: только название; trailing == null: справа стрелка
     private LinearLayout listItem(String title, String subtitle, int cookieColor,
                                   String glyph, int glyphColor, int index, int total,
                                   View trailing) {
@@ -306,12 +360,14 @@ public class MainActivity extends Activity {
         texts.setLayoutParams(tp);
 
         texts.addView(text(title, 19, WHITE, true));
-        TextView sub = text(subtitle, 15, SUB, false);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sp.topMargin = dp(3);
-        sub.setLayoutParams(sp);
-        texts.addView(sub);
+        if (subtitle != null) {
+            TextView sub = text(subtitle, 15, SUB, false);
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            sp.topMargin = dp(3);
+            sub.setLayoutParams(sp);
+            texts.addView(sub);
+        }
         row.addView(texts);
 
         if (trailing != null) {
