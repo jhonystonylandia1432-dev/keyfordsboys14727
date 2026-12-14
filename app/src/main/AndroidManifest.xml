@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Нужно только для окна External поверх других приложений.
+         Включается вручную в настройках телефона. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <application
         android:label="Sign Launcher"
-        android:theme="@style/AppTheme">
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
         <activity
             android:name=".MainActivity"
@@ -15,19 +19,12 @@
         </activity>
 
         <activity
-            android:name=".TimeSettingsActivity"
+            android:name=".ExternalActivity"
             android:exported="false" />
 
-        <receiver
-            android:name=".TimeWidgetProvider"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/time_widget_info" />
-        </receiver>
+        <service
+            android:name=".OverlayService"
+            android:exported="false" />
 
     </application>
 
