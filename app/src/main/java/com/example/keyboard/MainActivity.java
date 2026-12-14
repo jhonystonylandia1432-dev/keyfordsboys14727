@@ -1,7 +1,6 @@
 package com.example.keyboard;
 
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Canvas;
@@ -15,11 +14,10 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.CompoundButton;
+import android.view.Window;
 import android.widget.LinearLayout;
-import android.widget.Switch;
+import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 public class MainActivity extends Activity {
 
@@ -36,25 +34,19 @@ public class MainActivity extends Activity {
     static final int SUB = 0xFFC4C6D2;
     static final int SECTION = 0xFFBBC3F4;
 
-    private static final int REQ_PICK = 1001;
-
-    private boolean glass;
-    private Switch glassSwitch;
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        glass = GlassKit.isOn(this);
-        GlassKit.applyWindow(this, BG);
+        Window w = getWindow();
+        w.setStatusBarColor(BG);
+        w.setNavigationBarColor(BG);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        if (!glass) {
-            root.setBackgroundColor(BG);
-        }
+        root.setBackgroundColor(BG);
 
-        GlassKit.GlassScrollView scroll = new GlassKit.GlassScrollView(this);
+        ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setLayoutParams(new LinearLayout.LayoutParams(
@@ -63,11 +55,8 @@ public class MainActivity extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(18), dp(28), dp(18), dp(20));
-
         content.addView(buildTitle());
         content.addView(buildHero());
-        content.addView(sectionLabel("Оформление"));
-        content.addView(buildList());
 
         scroll.addView(content);
         root.addView(scroll);
@@ -76,172 +65,60 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
-    // Волны на стекле: рябь от касания
-    @Override
-    public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (glass) {
-            GlassKit.onTouch(getWindow().getDecorView(), ev);
-        }
-        return super.dispatchTouchEvent(ev);
-    }
-
-    // ---------- Список настроек оформления ----------
-    private View buildList() {
-        String[] titles = {"Liquid Glass", "Фон стекла"};
-        String[] subs = {"Стеклянный стиль на всех вкладках",
-                GlassKit.hasCustomImage(this)
-                        ? "Своя картинка · удерживайте, чтобы сбросить"
-                        : "Выбрать картинку из галереи"};
-        int[] cookies = {0xFF1F6F8B, 0xFF3B4A80};
-        String[] glyphs = {"\u2726", "\u25A3"};
-        int[] glyphColors = {0xFFD6F3FF, 0xFFDCE4FF};
-
-        int total = titles.length;
-        LinearLayout[] rows = new LinearLayout[total];
-        for (int i = 0; i < total; i++) {
-            View trailing = (i == 0) ? buildGlassSwitch() : null;
-            rows[i] = listItem(titles[i], subs[i], cookies[i], glyphs[i], glyphColors[i],
-                    i, total, trailing);
-        }
-
-        // Нажатие на всю строку переключает стекло
-        makePressable(rows[0], new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                glassSwitch.toggle();
-            }
-        });
-
-        // Выбор своей картинки-фона; долгое нажатие сбрасывает на стандартную
-        makePressable(rows[1], new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                pickImage();
-            }
-        });
-        rows[1].setOnLongClickListener(new View.OnLongClickListener() {
-            @Override
-            public boolean onLongClick(View v) {
-                GlassKit.clearCustomImage(MainActivity.this);
-                Toast.makeText(MainActivity.this, "Фон сброшен", Toast.LENGTH_SHORT).show();
-                recreate();
-                return true;
-            }
-        });
-
-        if (glass) {
-            GlassKit.GlassPanel panel = new GlassKit.GlassPanel(this, dp(30));
-            panel.setLayoutParams(new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            for (int i = 0; i < total; i++) {
-                panel.addView(rows[i]);
-                if (i < total - 1) {
-                    panel.addView(GlassKit.divider(this));
-                }
-            }
-            return panel;
-        }
-
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        for (int i = 0; i < total; i++) {
-            wrap.addView(rows[i]);
-        }
-        return wrap;
-    }
-
-    private Switch buildGlassSwitch() {
-        glassSwitch = new Switch(this);
-        glassSwitch.setChecked(glass);
-        glassSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(CompoundButton button, boolean checked) {
-                GlassKit.setOn(MainActivity.this, checked);
-                recreate();
-            }
-        });
-        return glassSwitch;
-    }
-
-    // ---------- Выбор картинки-фона (разрешения не нужны) ----------
-    private void pickImage() {
-        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-        intent.setType("image/*");
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        try {
-            startActivityForResult(Intent.createChooser(intent, "Фон стекла"), REQ_PICK);
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(this, "Не нашлось приложения для выбора картинки",
-                    Toast.LENGTH_LONG).show();
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_PICK && resultCode == RESULT_OK
-                && data != null && data.getData() != null) {
-            boolean ok = GlassKit.setCustomImage(this, data.getData());
-            Toast.makeText(this, ok ? "Фон обновлён" : "Не удалось открыть картинку",
-                    Toast.LENGTH_SHORT).show();
-            recreate();
-        }
-    }
-
     // ---------- Нижняя панель External ----------
     private View buildExternalPanel() {
-        LinearLayout row = listItem("External", null, 0xFF5B3FB0, "\u25A3", 0xFFE4D8FF,
-                0, 1, null);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(18), dp(20), dp(20), dp(20));
-        makePressable(row, new View.OnClickListener() {
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(ITEM_BG);
+        bg.setCornerRadius(dp(30));
+        row.setBackground(bg);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(14), dp(6), dp(14), dp(14));
+        row.setLayoutParams(lp);
+
+        CookieView icon = new CookieView(this, 0xFF5B3FB0, "\u25A3", 0xFFE4D8FF, dp(22));
+        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(60), dp(60)));
+        row.addView(icon);
+
+        TextView title = text("External", 19, WHITE, true);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tp.leftMargin = dp(20);
+        title.setLayoutParams(tp);
+        row.addView(title);
+
+        TextView arrow = text("\u203A", 32, WHITE, false);
+        arrow.setPadding(dp(10), 0, 0, 0);
+        row.addView(arrow);
+
+        // Нажатие: слегка сжимается и открывает экран External
+        row.setClickable(true);
+        row.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 startActivity(new Intent(MainActivity.this, ExternalActivity.class));
             }
         });
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(dp(14), dp(6), dp(14), dp(14));
-
-        if (glass) {
-            GlassKit.GlassPanel panel = new GlassKit.GlassPanel(this, dp(34));
-            panel.setLayoutParams(lp);
-            panel.addView(row);
-            return panel;
-        }
-        row.setLayoutParams(lp);
-        return row;
-    }
-
-    // Нажатие: в обычном стиле строка слегка сжимается, в стеклянном подсвечивается
-    private void makePressable(View item, View.OnClickListener listener) {
-        item.setClickable(true);
-        item.setOnClickListener(listener);
-        item.setOnTouchListener(new View.OnTouchListener() {
+        row.setOnTouchListener(new View.OnTouchListener() {
             @Override
             public boolean onTouch(View v, MotionEvent e) {
                 int a = e.getAction();
-                boolean down = (a == MotionEvent.ACTION_DOWN);
-                boolean up = (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL);
-                if (glass) {
-                    if (down) {
-                        v.setBackgroundColor(0x22FFFFFF);
-                    } else if (up) {
-                        v.setBackground(null);
-                    }
-                } else {
-                    if (down) {
-                        v.animate().scaleX(0.98f).scaleY(0.98f).setDuration(90).start();
-                    } else if (up) {
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
-                    }
+                if (a == MotionEvent.ACTION_DOWN) {
+                    v.animate().scaleX(0.98f).scaleY(0.98f).setDuration(90).start();
+                } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
                 }
                 return false;
             }
         });
+
+        return row;
     }
 
     // ---------- Заголовок + beta ----------
@@ -251,8 +128,7 @@ public class MainActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(6), 0, 0, dp(20));
 
-        TextView title = text("Настройки", 34, WHITE, true);
-        row.addView(title);
+        row.addView(text("Настройки", 34, WHITE, true));
 
         TextView beta = text("beta", 14, 0xFFFFE7A0, true);
         beta.setGravity(Gravity.CENTER);
@@ -272,12 +148,7 @@ public class MainActivity extends Activity {
 
     // ---------- Большая карточка ----------
     private LinearLayout buildHero() {
-        LinearLayout card;
-        if (glass) {
-            card = new GlassKit.GlassPanel(this, dp(36));
-        } else {
-            card = new HeroCard(this, HERO_BG, HERO_BLOB, dp(36));
-        }
+        HeroCard card = new HeroCard(this, HERO_BG, HERO_BLOB, dp(36));
         card.setPadding(dp(24), dp(26), dp(24), dp(26));
         card.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -297,8 +168,8 @@ public class MainActivity extends Activity {
         tp.leftMargin = dp(20);
         texts.setLayoutParams(tp);
 
-        texts.addView(text(APP_NAME, 24, glass ? WHITE : NAVY, true));
-        TextView sub = text("Версия 0.1 · beta", 16, glass ? SUB : 0xFF3A4670, false);
+        texts.addView(text(APP_NAME, 24, NAVY, true));
+        TextView sub = text("Версия 0.1 · beta", 16, 0xFF3A4670, false);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sp.topMargin = dp(2);
@@ -307,78 +178,7 @@ public class MainActivity extends Activity {
 
         top.addView(texts);
         card.addView(top);
-
         return card;
-    }
-
-    // ---------- Подпись раздела ----------
-    private TextView sectionLabel(String s) {
-        TextView t = text(s, 15, SECTION, true);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(dp(14), dp(32), 0, dp(12));
-        t.setLayoutParams(lp);
-        return t;
-    }
-
-    // ---------- Пункт списка ----------
-    // subtitle == null: только название; trailing == null: справа стрелка
-    private LinearLayout listItem(String title, String subtitle, int cookieColor,
-                                  String glyph, int glyphColor, int index, int total,
-                                  View trailing) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(18), dp(18), dp(20), dp(18));
-
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-
-        if (!glass) {
-            // Обычный стиль: тёмная карточка, скруглены только верх и низ списка
-            float big = dp(28);
-            float small = dp(8);
-            float topR = (index == 0) ? big : small;
-            float botR = (index == total - 1) ? big : small;
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(ITEM_BG);
-            bg.setCornerRadii(new float[]{topR, topR, topR, topR, botR, botR, botR, botR});
-            row.setBackground(bg);
-            rp.topMargin = dp(3);
-        }
-        row.setLayoutParams(rp);
-
-        CookieView icon = new CookieView(this, cookieColor, glyph, glyphColor, dp(22));
-        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(60), dp(60)));
-        row.addView(icon);
-
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tp.leftMargin = dp(20);
-        texts.setLayoutParams(tp);
-
-        texts.addView(text(title, 19, WHITE, true));
-        if (subtitle != null) {
-            TextView sub = text(subtitle, 15, SUB, false);
-            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            sp.topMargin = dp(3);
-            sub.setLayoutParams(sp);
-            texts.addView(sub);
-        }
-        row.addView(texts);
-
-        if (trailing != null) {
-            row.addView(trailing);
-        } else {
-            TextView arrow = text("\u203A", 32, WHITE, false);
-            arrow.setPadding(dp(10), 0, 0, 0);
-            row.addView(arrow);
-        }
-
-        return row;
     }
 
     // ---------- Помощники ----------
@@ -397,7 +197,7 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    // ---------- Карточка с декоративным кругом на фоне (обычный стиль) ----------
+    // ---------- Карточка с декоративным кругом на фоне ----------
     static class HeroCard extends LinearLayout {
         private final Paint blob = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path clip = new Path();
