@@ -2,7 +2,10 @@ package com.example.keyboard;
 
 import android.app.Service;
 import android.content.Intent;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -15,20 +18,16 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.widget.CompoundButton;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
-/**
- * Окно «External» поверх всех приложений.
- * Сейчас это только оболочка: заголовок, кнопки свернуть/закрыть и заготовка под подсказки.
- * Окно можно перетаскивать, сворачивать в кружок и раскрывать обратно.
- */
 public class OverlayService extends Service {
 
     static final String ACTION_REFRESH = "com.example.keyboard.REFRESH";
-
-    // Показывает экрану настроек, работает ли окно
     static boolean running = false;
 
     private WindowManager wm;
@@ -36,16 +35,23 @@ public class OverlayService extends Service {
     private WindowManager.LayoutParams lp;
     private boolean minimized;
 
+    // --- состояние шахматной логики (внутренние обозначения) ---
+    private boolean boardScan = false;
+    private final String[][] board = new String[8][8]; // [col][row], 0 — светлые снизу
+    private final StringBuilder log = new StringBuilder();
+
+    private TextView logView;
+    private View boardFrame;
+
     @Override
-    public IBinder onBind(Intent intent) {
-        return null;
-    }
+    public IBinder onBind(Intent intent) { return null; }
 
     @Override
     public void onCreate() {
         super.onCreate();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         minimized = ExternalPrefs.getBool(this, ExternalPrefs.MINI, false);
+        initBoard();
     }
 
     @Override
@@ -66,6 +72,17 @@ public class OverlayService extends Service {
         super.onDestroy();
     }
 
+    // ---------- Начальная расстановка (внутренние обозначения) ----------
+    private void initBoard() {
+        String[] back = {"R","N","B","Q","K","B","N","R"};
+        for (int col = 0; col < 8; col++) {
+            board[col][0] = back[col].toUpperCase(); // светлые
+            board[col][1] = "P";
+            board[col][6] = "p";
+            board[col][7] = back[col].toLowerCase(); // тёмные
+        }
+    }
+
     // ---------- Создание окна ----------
     private void createWindow() {
         removeWindow();
@@ -83,7 +100,6 @@ public class OverlayService extends Service {
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
 
-        // Начальное положение по настройке
         int size = ExternalPrefs.getInt(this, ExternalPrefs.SIZE, 1);
         int pos = ExternalPrefs.getInt(this, ExternalPrefs.POS, 0);
         int[] widths = {220, 280, 340};
@@ -92,26 +108,27 @@ public class OverlayService extends Service {
         int pw = dp(widths[size]);
         int ph = dp(heights[size]);
         lp.x = (dm.widthPixels - pw) / 2;
-        if (pos == 0) {
-            lp.y = dp(70);
-        } else if (pos == 1) {
-            lp.y = (dm.heightPixels - ph) / 2;
-        } else {
-            lp.y = dm.heightPixels - ph - dp(110);
-        }
+        if (pos == 0) lp.y = dp(70);
+        else if (pos == 1) lp.y = (dm.heightPixels - ph) / 2;
+        else lp.y = dm.heightPixels - ph - dp(110);
 
         FrameLayout container = new FrameLayout(this);
         float[] alphas = {0.65f, 0.82f, 1f};
         container.setAlpha(alphas[ExternalPrefs.getInt(this, ExternalPrefs.ALPHA, 1)]);
+
         container.addView(buildPanel(widths[size], heights[size]));
         container.addView(buildBubble());
+
+        boardFrame = buildBoardFrame();
+        boardFrame.setVisibility(boardScan ? View.VISIBLE : View.GONE);
+        container.addView(boardFrame);
+
         root = container;
         applyMinimized();
 
         try {
             wm.addView(root, lp);
         } catch (RuntimeException e) {
-            // Нет разрешения «Поверх других приложений»
             root = null;
             running = false;
             stopSelf();
@@ -120,11 +137,7 @@ public class OverlayService extends Service {
 
     private void removeWindow() {
         if (root != null) {
-            try {
-                wm.removeView(root);
-            } catch (RuntimeException ignored) {
-                // Окно уже удалено
-            }
+            try { wm.removeView(root); } catch (RuntimeException ignored) {}
             root = null;
         }
     }
@@ -139,7 +152,7 @@ public class OverlayService extends Service {
                 dp(widthDp), ViewGroup.LayoutParams.WRAP_CONTENT));
         panel.setMinimumHeight(dp(minHeightDp));
 
-        // Заголовок: за него окно перетаскивается
+        // Заголовок
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -150,32 +163,63 @@ public class OverlayService extends Service {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         header.addView(title);
 
-        header.addView(circleButton("\u2212", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                setMinimized(true);
-            }
-        }));
-        header.addView(circleButton("\u2715", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                stopSelf();
-            }
-        }));
+        header.addView(circleButton("\u2212", v -> setMinimized(true)));
+        header.addView(circleButton("\u2715", v -> stopSelf()));
         header.setOnTouchListener(new DragListener(null));
         panel.addView(header);
 
-        TextView body = text("Окно готово.\nЗдесь появятся подсказки.", 14, 0xFFC9B8FF, false);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bp.topMargin = dp(12);
-        body.setLayoutParams(bp);
-        panel.addView(body);
+        // Переключатель обводки доски — ВНУТРИ оверлея
+        LinearLayout scanRow = new LinearLayout(this);
+        scanRow.setOrientation(LinearLayout.HORIZONTAL);
+        scanRow.setGravity(Gravity.CENTER_VERTICAL);
+        scanRow.setPadding(0, dp(6), 0, dp(2));
+
+        TextView scanLabel = text("Обводка доски", 14, 0xFFE6DDFF, true);
+        scanLabel.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        scanRow.addView(scanLabel);
+
+        Switch scanSwitch = new Switch(this);
+        scanSwitch.setChecked(boardScan);
+        scanSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                boardScan = isChecked;
+                if (boardFrame != null) {
+                    boardFrame.setVisibility(boardScan ? View.VISIBLE : View.GONE);
+                }
+                appendLog(boardScan ? "Обводка: вкл" : "Обводка: выкл");
+            }
+        });
+        scanRow.addView(scanSwitch);
+        panel.addView(scanRow);
+
+        // Тело / лог
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(120));
+        slp.topMargin = dp(6);
+        scroll.setLayoutParams(slp);
+
+        logView = text(log.length() == 0
+                ? "Лог ходов.\nВключите обводку и начните партию."
+                : log.toString(), 13, 0xFFC9B8FF, false);
+        logView.setPadding(0, dp(4), 0, dp(4));
+        scroll.addView(logView);
+        panel.addView(scroll);
 
         return panel;
     }
 
-    // ---------- Свёрнутое окно (кружок) ----------
+    private void appendLog(String s) {
+        if (log.length() > 0) log.append('\n');
+        log.append(s);
+        if (log.length() > 3000) log.delete(0, log.length() - 3000);
+        if (logView != null) logView.setText(log.toString());
+    }
+
+    // ---------- Свёрнутое окно ----------
     private View buildBubble() {
         TextView bubble = text("E", 22, 0xFFFFFFFF, true);
         bubble.setGravity(Gravity.CENTER);
@@ -186,10 +230,7 @@ public class OverlayService extends Service {
         bubble.setBackground(g);
         bubble.setLayoutParams(new FrameLayout.LayoutParams(dp(54), dp(54)));
         bubble.setOnTouchListener(new DragListener(new Runnable() {
-            @Override
-            public void run() {
-                setMinimized(false);
-            }
+            @Override public void run() { setMinimized(false); }
         }));
         return bubble;
     }
@@ -198,65 +239,77 @@ public class OverlayService extends Service {
         minimized = value;
         applyMinimized();
         if (root != null) {
-            try {
-                wm.updateViewLayout(root, lp);
-            } catch (RuntimeException ignored) {
-                // Окно уже закрыто
-            }
+            try { wm.updateViewLayout(root, lp); } catch (RuntimeException ignored) {}
         }
     }
 
     private void applyMinimized() {
-        if (root == null) {
-            return;
-        }
+        if (root == null) return;
         root.getChildAt(0).setVisibility(minimized ? View.GONE : View.VISIBLE);
         root.getChildAt(1).setVisibility(minimized ? View.VISIBLE : View.GONE);
     }
 
-    // ---------- Перетаскивание (и нажатие, если палец не двигался) ----------
+    // ---------- Обводка доски ----------
+    private View buildBoardFrame() {
+        final RectF rect = BoardScanner.boardRect(this);
+        View v = new View(this) {
+            @Override
+            protected void onDraw(Canvas canvas) {
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(dp(3));
+                p.setColor(0x99B388FF);
+                canvas.drawRoundRect(rect, dp(14), dp(14), p);
+
+                Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+                line.setStyle(Paint.Style.STROKE);
+                line.setStrokeWidth(dp(1));
+                line.setColor(0x55FFFFFF);
+                for (int i = 1; i < 8; i++) {
+                    RectF r = BoardScanner.cellRect(OverlayService.this, i, 0);
+                    canvas.drawLine(r.left, rect.top, r.left, rect.bottom, line);
+                    RectF rr = BoardScanner.cellRect(OverlayService.this, 0, i);
+                    canvas.drawLine(rect.left, rr.bottom, rect.right, rr.bottom, line);
+                }
+            }
+        };
+        v.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        v.setClickable(false);
+        v.setFocusable(false);
+        return v;
+    }
+
+    // ---------- Перетаскивание ----------
     private class DragListener implements View.OnTouchListener {
         private final Runnable onTap;
-        private int startX;
-        private int startY;
-        private float downX;
-        private float downY;
+        private int startX, startY;
+        private float downX, downY;
         private boolean moved;
 
-        DragListener(Runnable onTap) {
-            this.onTap = onTap;
-        }
+        DragListener(Runnable onTap) { this.onTap = onTap; }
 
         @Override
         public boolean onTouch(View v, MotionEvent e) {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    startX = lp.x;
-                    startY = lp.y;
-                    downX = e.getRawX();
-                    downY = e.getRawY();
+                    startX = lp.x; startY = lp.y;
+                    downX = e.getRawX(); downY = e.getRawY();
                     moved = false;
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     float dx = e.getRawX() - downX;
                     float dy = e.getRawY() - downY;
-                    if (!moved && (Math.abs(dx) > dp(6) || Math.abs(dy) > dp(6))) {
-                        moved = true;
-                    }
+                    if (!moved && (Math.abs(dx) > dp(6) || Math.abs(dy) > dp(6))) moved = true;
                     if (moved && root != null) {
                         lp.x = startX + (int) dx;
                         lp.y = startY + (int) dy;
-                        try {
-                            wm.updateViewLayout(root, lp);
-                        } catch (RuntimeException ignored) {
-                            // Окно уже закрыто
-                        }
+                        try { wm.updateViewLayout(root, lp); } catch (RuntimeException ignored) {}
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
-                    if (!moved && onTap != null) {
-                        onTap.run();
-                    }
+                    if (!moved && onTap != null) onTap.run();
                     return true;
                 default:
                     return true;
@@ -306,9 +359,7 @@ public class OverlayService extends Service {
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
-        if (bold) {
-            t.setTypeface(Typeface.DEFAULT_BOLD);
-        }
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
     }
 }
